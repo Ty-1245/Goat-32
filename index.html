@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Shifting Maze</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#00f0ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #121a2b;
+      --cyan: #00f0ff;
+      --pink: #ff2a85;
+      --yellow: #ffe066;
+      --green: #38f9a7;
+      --text: #e6f1ff;
+      --muted: #8fa3bf;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #16223b 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+    header {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      text-shadow: 0 0 12px rgba(0, 240, 255, 0.5);
+    }
+    .stats {
+      width: 100%;
+      max-width: 560px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      border-radius: 10px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+    .stat-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat-val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+    .timer-warn { color: var(--pink) !important; text-shadow: 0 0 10px rgba(255, 42, 133, 0.7); }
+    .controls-bar {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    button, select {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover, select:hover { border-color: var(--cyan); box-shadow: 0 0 8px rgba(0, 240, 255, 0.3); }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid rgba(0, 240, 255, 0.45);
+      box-shadow: 0 0 28px rgba(0, 240, 255, 0.16);
+      background: #080c14;
+      touch-action: none;
+    }
+    canvas { width: 100%; height: 100%; display: block; }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(2, 50px);
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: center;
+    }
+    .dpad button {
+      font-size: 1.25rem;
+      border-radius: 12px;
+      background: rgba(18, 26, 43, 0.9);
+      border: 1px solid rgba(0, 240, 255, 0.4);
+    }
+    .dpad .up { grid-column: 2; grid-row: 1; }
+    .dpad .left { grid-column: 1; grid-row: 2; }
+    .dpad .down { grid-column: 2; grid-row: 2; }
+    .dpad .right { grid-column: 3; grid-row: 2; }
+    .hint-note {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Shifting Maze</h1>
+    <select id="difficulty" aria-label="Difficulty">
+      <option value="chill">Chill (15×15)</option>
+      <option value="standard" selected>Standard (19×19)</option>
+      <option value="intense">Intense (23×23)</option>
+    </select>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Score</div><div class="stat-val" id="score">0</div></div>
+    <div class="stat"><div class="stat-label">Best</div><div class="stat-val" id="best">0</div></div>
+    <div class="stat"><div class="stat-label">Level</div><div class="stat-val" id="level">1</div></div>
+    <div class="stat"><div class="stat-label">Shift In</div><div class="stat-val" id="timer">20.0s</div></div>
+  </div>
+
+  <div class="controls-bar">
+    <button id="hintBtn">Hint Pulse (H)</button>
+    <button id="pauseBtn">Pause</button>
+    <button id="soundBtn">Sound: On</button>
+    <button id="restartBtn">Restart</button>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="game" width="560" height="560"></canvas>
+  </div>
+
+  <div class="dpad" aria-label="Directional controls">
+    <button class="up" data-dir="up">▲</button>
+    <button class="left" data-dir="left">◀</button>
+    <button class="down" data-dir="down">▼</button>
+    <button class="right" data-dir="right">▶</button>
+  </div>
+  <div class="hint-note">Move with Arrow keys / WASD, swipe, or D-pad. Reach the glowing pink portal before the maze shifts!</div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const levelEl = document.getElementById('level');
+    const timerEl = document.getElementById('timer');
+    const difficultyEl = document.getElementById('difficulty');
+    const hintBtn = document.getElementById('hintBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const PRESETS = {
+      chill: { size: 15, time: 24 },
+      standard: { size: 19, time: 20 },
+      intense: { size: 23, time: 18 }
+    };
+
+    let gridSize = 19;
+    let baseTime = 20;
+    let maze = [];
+    let player = { x: 1, y: 1, dir: { x: 1, y: 0 }, nextDir: { x: 0, y: 0 }, mouth: 0 };
+    let exit = { x: 1, y: 1 };
+    let pellets = new Set();
+    let orbs = new Set();
+    let hintPath = [];
+    let hintTimer = 0;
+    let score = 0;
+    let level = 1;
+    let best = Number(localStorage.getItem('shifting_maze_best') || 0);
+    let timeLeft = baseTime;
+    let paused = false;
+    let soundOn = true;
+    let shiftFlash = 0;
+    let lastTs = 0;
+    let moveAccum = 0;
+    const MOVE_INTERVAL = 0.115;
+
+    bestEl.textContent = best;
+
+    const audioCtx = window.AudioContext || window.webkitAudioContext ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function beep(freq, dur = 0.08, type = 'sine', vol = 0.08) {
+      if (!soundOn || !audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.value = vol;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    }
+
+    const key = (x, y) => `${x},${y}`;
+
+    function generateMaze(n) {
+      const g = Array.from({ length: n }, () => Array(n).fill(1));
+      const stack = [[1, 1]];
+      g[1][1] = 0;
+      const dirs = [[0, -2], [2, 0], [0, 2], [-2, 0]];
+      while (stack.length) {
+        const [cx, cy] = stack[stack.length - 1];
+        const shuffled = dirs.slice().sort(() => Math.random() - 0.5);
+        let carved = false;
+        for (const [dx, dy] of shuffled) {
+          const nx = cx + dx, ny = cy + dy;
+          if (nx > 0 && ny > 0 && nx < n - 1 && ny < n - 1 && g[ny][nx] === 1) {
+            g[cy + dy / 2][cx + dx / 2] = 0;
+            g[ny][nx] = 0;
+            stack.push([nx, ny]);
+            carved = true;
+            break;
+          }
+        }
+        if (!carved) stack.pop();
+      }
+      // Subtle braiding loops so it feels more arcade-like while staying complex
+      for (let y = 1; y < n - 1; y++) {
+        for (let x = 1; x < n - 1; x++) {
+          if (g[y][x] === 1 && Math.random() < 0.06) {
+            const horiz = g[y][x - 1] === 0 && g[y][x + 1] === 0;
+            const vert = g[y - 1][x] === 0 && g[y + 1][x] === 0;
+            if (horiz || vert) g[y][x] = 0;
+          }
+        }
+      }
+      return g;
+    }
+
+    function bfsFarthest(startX, startY) {
+      const q = [[startX, startY, 0]];
+      const visited = new Set([key(startX, startY)]);
+      let far = { x: startX, y: startY, d: 0 };
+      while (q.length) {
+        const [x, y, d] = q.shift();
+        if (d > far.d) far = { x, y, d };
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < gridSize && ny < gridSize && maze[ny][nx] === 0 && !visited.has(key(nx, ny))) {
+            visited.add(key(nx, ny));
+            q.push([nx, ny, d + 1]);
+          }
+        }
+      }
+      return far;
+    }
+
+    function bfsPath(sx, sy, tx, ty) {
+      const q = [[sx, sy]];
+      const parent = new Map();
+      parent.set(key(sx, sy), null);
+      while (q.length) {
+        const [x, y] = q.shift();
+        if (x === tx && y === ty) break;
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nx = x + dx, ny = y + dy;
+          const k = key(nx, ny);
+          if (nx >= 0 && ny >= 0 && nx < gridSize && ny < gridSize && maze[ny][nx] === 0 && !parent.has(k)) {
+            parent.set(k, [x, y]);
+            q.push([nx, ny]);
+          }
+        }
+      }
+      const path = [];
+      let cur = [tx, ty];
+      while (cur) {
+        path.push(cur);
+        cur = parent.get(key(cur[0], cur[1]));
+      }
+      return path.reverse();
+    }
+
+    function buildRound(keepPlayerAnchor = false) {
+      maze = generateMaze(gridSize);
+      if (keepPlayerAnchor && maze[player.y]?.[player.x] === 0) {
+        // stay anchored
+      } else {
+        player.x = 1;
+        player.y = 1;
+      }
+      const far = bfsFarthest(player.x, player.y);
+      exit = { x: far.x, y: far.y };
+      pellets.clear();
+      orbs.clear();
+      for (let y = 1; y < gridSize - 1; y++) {
+        for (let x = 1; x < gridSize - 1; x++) {
+          if (maze[y][x] === 0 && !(x === player.x && y === player.y) && !(x === exit.x && y === exit.y)) {
+            if (Math.random() < 0.09) pellets.add(key(x, y));
+            else if (Math.random() < 0.015) orbs.add(key(x, y));
+          }
+        }
+      }
+      hintPath = [];
+      hintTimer = 0;
+      timeLeft = baseTime;
+      shiftFlash = 1.0;
+    }
+
+    function resetGame() {
+      const preset = PRESETS[difficultyEl.value];
+      gridSize = preset.size;
+      baseTime = preset.time;
+      score = 0;
+      level = 1;
+      paused = false;
+      pauseBtn.textContent = 'Pause';
+      player = { x: 1, y: 1, dir: { x: 1, y: 0 }, nextDir: { x: 0, y: 0 }, mouth: 0 };
+      buildRound(false);
+      updateHUD();
+    }
+
+    function updateHUD() {
+      scoreEl.textContent = score;
+      levelEl.textContent = level;
+      timerEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+      timerEl.classList.toggle('timer-warn', timeLeft <= 5.0);
+      if (score > best) {
+        best = score;
+        bestEl.textContent = best;
+        localStorage.setItem('shifting_maze_best', String(best));
+      }
+    }
+
+    function trySetDir(dx, dy) {
+      player.nextDir = { x: dx, y: dy };
+    }
+
+    function stepPlayer() {
+      const nx = player.x + player.nextDir.x;
+      const ny = player.y + player.nextDir.y;
+      if ((player.nextDir.x || player.nextDir.y) && maze[ny]?.[nx] === 0) {
+        player.dir = { ...player.nextDir };
+        player.x = nx;
+        player.y = ny;
+      } else {
+        const cx = player.x + player.dir.x;
+        const cy = player.y + player.dir.y;
+        if (maze[cy]?.[cx] === 0) {
+          player.x = cx;
+          player.y = cy;
+        }
+      }
+      const pk = key(player.x, player.y);
+      if (pellets.has(pk)) {
+        pellets.delete(pk);
+        score += 10;
+        beep(580, 0.05, 'triangle', 0.06);
+      }
+      if (orbs.has(pk)) {
+        orbs.delete(pk);
+        timeLeft += 3.0;
+        score += 25;
+        beep(820, 0.12, 'sine', 0.09);
+      }
+      if (player.x === exit.x && player.y === exit.y) {
+        score += Math.round(50 + timeLeft * 5);
+        level++;
+        beep(660, 0.09, 'square', 0.07);
+        setTimeout(() => beep(880, 0.14, 'square', 0.07), 90);
+        buildRound(false);
+      }
+      updateHUD();
+    }
+
+    function draw() {
+      const size = canvas.width;
+      const cell = size / gridSize;
+      ctx.clearRect(0, 0, size, size);
+
+      // Walls
+      for (let y = 0; y < gridSize; y++) {
+        for (let x = 0; x < gridSize; x++) {
+          if (maze[y][x] === 1) {
+            ctx.fillStyle = '#13223d';
+            ctx.fillRect(x * cell, y * cell, cell, cell);
+            ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1);
+          }
+        }
+      }
+
+      // Hint path
+      if (hintTimer > 0 && hintPath.length) {
+        ctx.strokeStyle = `rgba(56, 249, 167, ${Math.min(1, hintTimer / 2)})`;
+        ctx.lineWidth = Math.max(2, cell * 0.18);
+        ctx.beginPath();
+        hintPath.forEach(([hx, hy], i) => {
+          const cx = hx * cell + cell / 2;
+          const cy = hy * cell + cell / 2;
+          if (i === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+      }
+
+      // Pellets
+      ctx.fillStyle = '#ffe066';
+      pellets.forEach((pk) => {
+        const [px, py] = pk.split(',').map(Number);
+        ctx.beginPath();
+        ctx.arc(px * cell + cell / 2, py * cell + cell / 2, Math.max(2, cell * 0.13), 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Time Orbs
+      ctx.fillStyle = '#38f9a7';
+      orbs.forEach((ok) => {
+        const [ox, oy] = ok.split(',').map(Number);
+        ctx.beginPath();
+        ctx.arc(ox * cell + cell / 2, oy * cell + cell / 2, Math.max(3, cell * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Exit portal
+      const ex = exit.x * cell + cell / 2;
+      const ey = exit.y * cell + cell / 2;
+      const pulse = 0.28 + 0.08 * Math.sin(performance.now() / 180);
+      ctx.fillStyle = '#ff2a85';
+      ctx.shadowColor = '#ff2a85';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(ex, ey, cell * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Player (Pac-Man style)
+      const px = player.x * cell + cell / 2;
+      const py = player.y * cell + cell / 2;
+      const angle = Math.atan2(player.dir.y, player.dir.x);
+      const mouth = 0.25 + 0.2 * Math.abs(Math.sin(performance.now() / 120));
+      ctx.fillStyle = '#ffe066';
+      ctx.shadowColor = '#ffe066';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.arc(px, py, cell * 0.36, angle + mouth, angle + Math.PI * 2 - mouth);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Shift flash ripple
+      if (shiftFlash > 0) {
+        ctx.fillStyle = `rgba(0, 240, 255, ${shiftFlash * 0.22})`;
+        ctx.fillRect(0, 0, size, size);
+      }
+    }
+
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
+      lastTs = ts;
+      if (!paused) {
+        timeLeft -= dt;
+        hintTimer = Math.max(0, hintTimer - dt);
+        shiftFlash = Math.max(0, shiftFlash - dt * 2.2);
+        moveAccum += dt;
+        if (moveAccum >= MOVE_INTERVAL) {
+          moveAccum = 0;
+          stepPlayer();
+        }
+        if (timeLeft <= 0) {
+          beep(190, 0.22, 'sawtooth', 0.08);
+          buildRound(true);
+        }
+        updateHUD();
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Input handlers
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (k === 'arrowup' || k === 'w') trySetDir(0, -1);
+      else if (k === 'arrowdown' || k === 's') trySetDir(0, 1);
+      else if (k === 'arrowleft' || k === 'a') trySetDir(-1, 0);
+      else if (k === 'arrowright' || k === 'd') trySetDir(1, 0);
+      else if (k === 'h') {
+        hintPath = bfsPath(player.x, player.y, exit.x, exit.y);
+        hintTimer = 2.5;
+        beep(440, 0.08, 'sine', 0.06);
+      } else if (k === 'p') {
+        paused = !paused;
+        pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+      }
+    });
+
+    document.querySelectorAll('.dpad button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.dir;
+        if (d === 'up') trySetDir(0, -1);
+        if (d === 'down') trySetDir(0, 1);
+        if (d === 'left') trySetDir(-1, 0);
+        if (d === 'right') trySetDir(1, 0);
+      });
+    });
+
+    // Swipe support
+    let sx = 0, sy = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 18) trySetDir(dx > 0 ? 1 : -1, 0);
+      else if (Math.abs(dy) > 18) trySetDir(0, dy > 0 ? 1 : -1);
+    }, { passive: true });
+
+    hintBtn.addEventListener('click', () => {
+      hintPath = bfsPath(player.x, player.y, exit.x, exit.y);
+      hintTimer = 2.5;
+      beep(440, 0.08, 'sine', 0.06);
+    });
+    pauseBtn.addEventListener('click', () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    });
+    soundBtn.addEventListener('click', () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = `Sound: ${soundOn ? 'On' : 'Off'}`;
+    });
+    restartBtn.addEventListener('click', resetGame);
+    difficultyEl.addEventListener('change', resetGame);
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.log('Service worker registration failed:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
